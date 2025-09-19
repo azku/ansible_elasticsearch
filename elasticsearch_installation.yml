@@ -1,0 +1,50 @@
+---
+- name: Install Elasticsearch on Ubuntu 24.04
+  hosts: elasticsearch1
+  become: yes
+
+  vars:
+    elasticsearch_version: "8.12.0"
+    es_deb_url: "https://artifacts.elastic.co/downloads/elasticsearch/elasticsearch-{{ elasticsearch_version }}-amd64.deb"
+
+  tasks:
+    - name: Ensure apt dependencies are present
+      apt:
+        name:
+          - apt-transport-https
+          - ca-certificates
+          - curl
+          - gnupg
+          - software-properties-common
+        state: present
+        update_cache: yes
+
+    - name: Download Elasticsearch .deb package
+      get_url:
+        url: "{{ es_deb_url }}"
+        dest: "/tmp/elasticsearch-{{ elasticsearch_version }}.deb"
+
+    - name: Install Elasticsearch package
+      apt:
+        deb: "/tmp/elasticsearch-{{ elasticsearch_version }}.deb"
+
+    - name: Enable and start Elasticsearch service
+      systemd:
+        name: elasticsearch
+        enabled: yes
+        state: started
+
+    - name: Wait for Elasticsearch to be up (default 9200)
+      uri:
+        url: http://localhost:9200
+        method: GET
+        status_code: 200
+        return_content: yes
+      register: es_response
+      retries: 5
+      delay: 5
+      until: es_response.status == 200
+
+    - name: Show Elasticsearch version
+      debug:
+        msg: "{{ es_response.json.version.number }}"
